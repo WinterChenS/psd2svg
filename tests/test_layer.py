@@ -277,7 +277,14 @@ class TestClippingBase:
         masked, visible = self.split_fills(svg)
         assert masked == []
         assert len(visible) == 1
-        assert visible[0].attrib.keys() == {"href"}
+        # ``href`` is mirrored as ``xlink:href`` for SVG 1.1 consumers, so the
+        # plain reference may carry both spellings.
+        assert visible[0].attrib.keys() <= {
+            "href",
+            "xlink:href",
+            "{http://www.w3.org/1999/xlink}href",
+        }
+        assert visible[0].get("href") is not None
 
     @pytest.mark.parametrize("optimize", [False, True])
     def test_fill_opacity_is_not_applied_twice_without_effects(
