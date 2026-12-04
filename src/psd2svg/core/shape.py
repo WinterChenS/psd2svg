@@ -451,6 +451,11 @@ class ShapeConverter(ConverterProtocol):
         if b"Trnf" not in origination._data:
             return node
 
+        if _trnf_linear(origination) == (1.0, 0.0, 0.0, 1.0):
+            # get_origin_bbox() already returned the canvas-space box for a
+            # translation-only transform, so there is nothing left to apply.
+            return node
+
         # Apply the transformation matrix.
         transform = origination._data[b"Trnf"]
         assert transform.classID == b"Trnf"
@@ -590,6 +595,27 @@ def get_origin_bbox(
     reference: tuple[float, float],
 ) -> tuple[float, float, float, float]:
     """Get the origin bounding box for origination data."""
+    linear = _trnf_linear(origination)
+    corners_present = b"keyOriginBoxCorners" in origination._data
+
+    if corners_present and linear is not None and linear == (1.0, 0.0, 0.0, 1.0):
+        # A translation-only transform is already baked into the stored box, so
+        # the box is canvas space. Undoing and re-applying the translation moved
+        # every such shape by it: a button authored at x=155 rendered at x=316.
+        return (
+            float(origination.bbox[0]),
+            float(origination.bbox[1]),
+            float(origination.bbox[2]),
+            float(origination.bbox[3]),
+        )
+
+    if corners_present and linear is None:
+        # Corners without a transform: the reference point is what places them.
+        corners = origination._data[b"keyOriginBoxCorners"]
+        xs = [float(corners[k][b"Hrzn"]) + reference[0] for k in corners.keys()]
+        ys = [float(corners[k][b"Vrtc"]) + reference[1] for k in corners.keys()]
+        return (min(xs), min(ys), max(xs), max(ys))
+
     if b"keyOriginBoxCorners" in origination._data and b"Trnf" in origination._data:
         # Calculate rectangle from corner points when transform is available.
         # Corners are given in transformed space; i.e., after applying Trnf.
@@ -623,6 +649,15 @@ def get_origin_bbox(
     else:
         bbox = origination.bbox
     return bbox
+
+
+def _trnf_linear(origination: Any) -> tuple[float, float, float, float] | None:
+    """The linear part (xx, xy, yx, yy) of the shape's ``Trnf``, if any."""
+    if b"Trnf" not in origination._data:
+        return None
+    transform = origination._data[b"Trnf"]
+    xx, xy, yx, yy = (float(transform[k]) for k in (b"xx", b"xy", b"yx", b"yy"))
+    return xx, xy, yx, yy
 
 
 def _has_scaling_transform(origination: Any) -> bool:
