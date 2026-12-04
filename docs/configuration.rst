@@ -372,3 +372,18 @@ Environment variables are validated:
 * Zero or missing values use hardcoded defaults
 
 See :doc:`security` for more information about resource limits and DoS prevention.
+
+Image Encoding
+~~~~~~~~~~~~~~
+
+WebP encoding dominates conversion time on bitmap-heavy documents, because libwebp
+defaults to ``method=4`` (a slow search) for a small size win.
+``PSD2SVG_WEBP_EFFORT`` selects a libwebp method instead:
+
+.. code-block:: bash
+
+   export PSD2SVG_WEBP_EFFORT=0   # 0-6, faster/larger -> slower/smaller; default 0
+   export PSD2SVG_WEBP_QUALITY=80 # 1-100, optional; omitted, libwebp default applies
+
+Values outside 0-6, and non-numeric values, fall back to the library default. The
+variable only affects WebP output; PNG and JPEG ignore it.

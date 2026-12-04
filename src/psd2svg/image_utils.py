@@ -1,6 +1,7 @@
 import base64
 import io
 import logging
+import os
 
 from PIL import Image
 
@@ -20,8 +21,35 @@ def encode_image(image: Image.Image, format: str = "WEBP") -> bytes:
         image = rgb_image
 
     with io.BytesIO() as output:
-        image.save(output, format=format.upper())
+        image.save(output, format=format.upper(), **_encode_options(format))
         return output.getvalue()
+
+
+def _encode_options(format: str) -> dict:
+    """Tune encoder effort for the webp/jpeg formats.
+
+    WebP's default effort (method=4) spends most of a large document's
+    conversion time for a few percent of size, and psd2svg waits for it
+    synchronously. ``PSD2SVG_WEBP_EFFORT`` trades that back: 0-6 map to libwebp
+    methods, higher values fall through to the library default.
+    """
+    name = format.upper()
+    if name == "WEBP":
+        effort = os.environ.get("PSD2SVG_WEBP_EFFORT", "0").strip()
+        try:
+            method = int(effort)
+        except ValueError:
+            return {}
+        if 0 <= method <= 6:
+            quality = os.environ.get("PSD2SVG_WEBP_QUALITY")
+            options: dict = {"method": method}
+            if quality:
+                try:
+                    options["quality"] = max(1, min(100, int(quality)))
+                except ValueError:
+                    pass
+            return options
+    return {}
 
 
 def encode_data_uri(image: Image.Image, format: str = "WEBP") -> str:
@@ -70,4 +98,6 @@ def save_image(image: Image.Image, filepath: str, image_format: str) -> None:
         rgb_image.paste(image, mask=image.split()[3])  # Use alpha as mask
         rgb_image.save(filepath, format=image_format.upper())
     else:
-        image.save(filepath, format=image_format.upper())
+        image.save(
+            filepath, format=image_format.upper(), **_encode_options(image_format)
+        )
