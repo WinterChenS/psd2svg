@@ -1,0 +1,7 @@
+# Build context hygiene: only what the image needs.
+.git
+.github
+tests
+docs
+uv.lock
+*.zip

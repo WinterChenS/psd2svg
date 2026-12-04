@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSD → SVG 在线转换</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1f232c;
+    --border: #2a2f3a;
+    --text: #e6e8ee;
+    --muted: #9aa3b2;
+    --accent: #4f8cff;
+    --accent-2: #6ee7b7;
+    --danger: #ff6b6b;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 20% -10%, #1b2440 0%, var(--bg) 55%) fixed;
+    color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 80px; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: .3px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13px; }
+  .badge { margin-left: auto; font-size: 12px; color: var(--muted); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
+  .layout {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 20px;
+    margin-top: 24px;
+    /* Cards in one row share its height, so the row reads as one band. */
+    align-items: stretch;
+  }
+  .text-card, .font-card { grid-column: 1 / -1; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  @media (min-width: 1100px) {
+    .wrap { max-width: 1880px; }
+    /* Row 1: input | preview | fonts. Row 2: the text editor across all of it. */
+    .layout { grid-template-columns: 340px minmax(0, 1fr) 380px; }
+    .file-card { grid-column: 1; }
+    .preview-card { grid-column: 2; }
+    .font-card { grid-column: 3; }
+    .text-card { grid-column: 1 / -1; }
+  }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
+  .dropzone {
+    border: 1.5px dashed #39404f; border-radius: var(--radius); padding: 26px 16px; text-align: center;
+    cursor: pointer; transition: .15s; background: var(--panel-2);
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: #202a44; }
+  .dropzone .big { font-size: 15px; font-weight: 600; }
+  .dropzone .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .fileinfo { margin-top: 10px; font-size: 12.5px; color: var(--accent-2); word-break: break-all; display: none; }
+  .fileinfo.show { display: block; }
+  .urlrow { display: flex; gap: 8px; margin-top: 12px; }
+  input[type=text], input[type=number], select {
+    width: 100%; background: #0c0e13; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font: inherit; outline: none;
+  }
+  input[type=text]:focus, input[type=number]:focus, select:focus { border-color: var(--accent); }
+  .opts { margin-top: 16px; display: grid; gap: 10px; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .opt label { color: var(--muted); font-size: 13px; }
+  .opt .control { width: 150px; flex: none; display: flex; justify-content: flex-end; }
+  .switch { position: relative; width: 40px; height: 22px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #2b3040; border-radius: 999px; transition: .15s; cursor: pointer; }
+  .slider::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #cfd6e4; border-radius: 50%; transition: .15s; }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(18px); background: #fff; }
+  details.advanced { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+  details.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  details.advanced .opts { margin-top: 12px; }
+  .btn {
+    border: 0; border-radius: 9px; padding: 10px 16px; font: inherit; font-weight: 600;
+    cursor: pointer; background: var(--accent); color: #fff; transition: .15s;
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  .btn.small { padding: 6px 12px; font-size: 12.5px; font-weight: 500; }
+  .actions { margin-top: 16px; display: flex; gap: 10px; align-items: center; }
+  .status { margin-top: 12px; font-size: 12.5px; color: var(--muted); min-height: 20px; }
+  .status.err { color: var(--danger); }
+  .spinner { width: 14px; height: 14px; border: 2px solid #ffffff55; border-top-color: #fff; border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .preview-card { display: flex; flex-direction: column; min-height: 420px; }
+  .preview-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .preview-head .right { flex-wrap: wrap; }
+  .preview-head .right > * { flex: none; }
+  .preview-head .meta { color: var(--muted); font-size: 12.5px; }
+  .preview-head .right { margin-left: auto; display: flex; gap: 8px; }
+  .preview-body {
+    position: relative;
+    flex: 1; border-radius: 10px; overflow: auto; background:
+      linear-gradient(45deg, #1a1d24 25%, transparent 25%), linear-gradient(-45deg, #1a1d24 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1a1d24 75%), linear-gradient(-45deg, transparent 75%, #1a1d24 75%);
+    background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    background-color: #14161b; display: flex; align-items: center; justify-content: center; padding: 16px;
+    min-height: 340px;
+  }
+  .preview-body img { max-width: 100%; max-height: 62vh; box-shadow: 0 6px 24px #0008; background: #fff0; object-fit: contain; }
+  .loading-note {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3;
+    background: #232834ee; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px;
+    font-size: 12.5px; color: var(--text); white-space: nowrap;
+  }
+  .preview-body img.actual { max-width: none; max-height: none; }
+  .placeholder { color: var(--muted); text-align: center; font-size: 13px; }
+  .placeholder .icon { font-size: 42px; display: block; margin-bottom: 10px; opacity: .7; }
+  select.mini {
+    background: #0c0e13; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12.5px; outline: none;
+  }
+  select.mini:focus { border-color: var(--accent); }
+  .tabs { display: inline-flex; background: #0c0e13; border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .tabs button { background: none; border: 0; color: var(--muted); padding: 4px 10px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12.5px; }
+  .tabs button.active { background: var(--panel-2); color: var(--text); }
+  .hidden { display: none !important; }
+  .progress { height: 6px; border-radius: 999px; background: #0c0e13; overflow: hidden; margin-top: 12px; }
+  .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .2s; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #232834; border: 1px solid var(--border); color: var(--text); padding: 9px 16px; border-radius: 10px; font-size: 13px; opacity: 0; transition: .2s; pointer-events: none; z-index: 50; }
+  .toast.show { opacity: 1; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 12px; text-align: center; }
+  footer a { color: var(--accent); text-decoration: none; }
+  code { background: #0c0e13; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+
+  /* Text layer editor */
+  .text-card .hint { color: var(--muted); font-size: 12px; }
+  .tl-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .tl-toolbar input[type=text] { flex: 1; }
+  .tl-list { display: flex; flex-direction: column; gap: 10px; max-height: 62vh; overflow: auto; padding-right: 4px; }
+  @media (min-width: 1200px) { .tl-list { max-height: calc(100vh - 250px); } }
+  .tl { border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; background: var(--panel-2); }
+  .tl.dirty { border-color: var(--accent); box-shadow: 0 0 0 1px #4f8cff55; }
+  .tl-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+  .tl-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tl-meta { margin-left: auto; flex: none; font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .tl textarea {
+    width: 100%; background: #0c0e13; color: var(--text); border: 1px solid var(--border); border-radius: 7px;
+    padding: 6px 8px; font: inherit; font-size: 12.5px; line-height: 1.5; resize: vertical; min-height: 34px; outline: none;
+  }
+  .tl textarea:focus { border-color: var(--accent); }
+  .tl-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .tl-foot .grow { margin-left: auto; }
+  .tl-empty { color: var(--muted); font-size: 12.5px; text-align: center; padding: 18px 6px; line-height: 1.7; }
+  .tl-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; border: 1px solid #ffffff33; vertical-align: -1px; }
+  .tl-actions { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
+  .tl-actions .note { color: var(--muted); font-size: 12px; margin-left: auto; }
+
+  /* Fonts */
+  .font-list {
+    display: flex; flex-direction: column; gap: 10px; overflow: auto;
+    max-height: 420px; min-height: 120px;
+  }
+  .font-card { display: flex; flex-direction: column; }
+  .font-card .font-list { flex: 1; }
+  .font-item {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2);
+  }
+  .font-item .name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .font-item .meta { margin-left: auto; flex: none; font-size: 11px; color: var(--muted); }
+  .font-item .del { flex: none; }
+  .font-item.is-new { border-color: var(--accent-2); }
+  .font-folder-head {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+    font-size: 11.5px; color: var(--muted);
+  }
+  .font-folder-head .path { font-family: ui-monospace, monospace; font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .font-folder-head .grow { margin-left: auto; }
+  .font-import { display: flex; gap: 8px; flex-wrap: wrap; }
+  .missing-block {
+    border: 1px solid #ff6b6b44; background: #ff6b6b0d; border-radius: 9px;
+    padding: 9px 10px; margin-bottom: 12px;
+  }
+  .missing-block .head {
+    display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600;
+    color: var(--danger); margin-bottom: 6px;
+  }
+  .missing-block .head .n { margin-left: auto; font-weight: 500; }
+  .missing-item {
+    display: flex; align-items: baseline; gap: 8px; padding: 3px 0;
+    font-size: 11.5px; border-top: 1px solid #ff6b6b1f;
+  }
+  .missing-item:first-of-type { border-top: 0; }
+  .missing-item .ps {
+    font-family: ui-monospace, monospace; font-size: 11px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .missing-item .cnt { margin-left: auto; flex: none; color: var(--muted); }
+  .missing-all-ok {
+    font-size: 12px; color: var(--accent-2); border: 1px solid #6ee7b733;
+    background: #6ee7b70d; border-radius: 9px; padding: 8px 10px; margin-bottom: 12px;
+  }
+  .tag-miss { color: var(--danger); font-size: 10.5px; border: 1px solid #ff6b6b55; border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+  .tag-ok { color: var(--accent-2); font-size: 10.5px; border: 1px solid #6ee7b755; border-radius: 5px; padding: 0 5px; }
+  .tl-warn { color: var(--danger); font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>PSD <span>→</span> SVG</h1>
+    <div class="sub">基于 psd2svg · 保留图层、文字与混合模式</div>
+    <div class="badge" id="versionBadge">psd2svg 0.15.0</div>
+  </header>
+
+  <div class="layout">
+    <!-- Left: input + options -->
+    <section class="card file-card">
+      <h2>1. 选择 PSD 文件</h2>
+      <div class="dropzone" id="dropzone">
+        <div class="big">拖拽 .psd / .psb 到这里</div>
+        <div class="hint">或点击选择文件 · <span id="maxUpload">不限大小</span></div>
+        <input type="file" id="fileInput" accept=".psd,.psb,image/vnd.adobe.photoshop" hidden>
+      </div>
+      <div class="fileinfo" id="fileInfo"></div>
+
+      <div class="urlrow">
+        <input type="text" id="urlInput" placeholder="或粘贴 PSD 直链 URL">
+        <button class="btn ghost small" id="urlClear" title="清空">清空</button>
+      </div>
+
+      <h2 style="margin-top:22px">2. 转换选项</h2>
+      <div class="opts">
+        <div class="opt">
+          <label for="optText">文字转原生 SVG 文本</label>
+          <div class="control"><span class="switch"><input type="checkbox" id="optText" checked><span class="slider"></span></span></div>
+        </div>
+        <div class="opt">
+          <label for="optShapes">保留形状图元（矩形/圆形）</label>
+          <div class="control"><span class="switch"><input type="checkbox" id="optShapes" checked><span class="slider"></span></span></div>
+        </div>
+        <div class="opt">
+          <label for="optHidden">包含隐藏图层</label>
+          <div class="control"><span class="switch"><input type="checkbox" id="optHidden"><span class="slider"></span></span></div>
+        </div>
+        <div class="opt">
+          <label for="optEmbedFonts">嵌入字体（woff2，体积更小）</label>
+          <div class="control"><span class="switch"><input type="checkbox" id="optEmbedFonts"><span class="slider"></span></span></div>
+        </div>
+        <div class="opt">
+          <label for="optTitles">写入图层名 &lt;title&gt;</label>
+          <div class="control"><span class="switch"><input type="checkbox" id="optTitles"><span class="slider"></span></span></div>
+        </div>
+      </div>
+
+      <details class="advanced">
+        <summary>高级选项</summary>
+        <div class="opts">
+          <div class="opt">
+            <label for="optImageFormat">位图格式</label>
+            <div class="control">
+              <select id="optImageFormat">
+                <option value="webp" selected>webp（推荐）</option>
+                <option value="png">png</option>
+                <option value="jpeg">jpeg</option>
+              </select>
+            </div>
+          </div>
+          <div class="opt">
+            <label for="optFontFormat">嵌入字体格式</label>
+            <div class="control">
+              <select id="optFontFormat">
+                <option value="woff2" selected>woff2</option>
+                <option value="woff">woff</option>
+                <option value="ttf">ttf</option>
+                <option value="otf">otf</option>
+              </select>
+            </div>
+          </div>
+          <div class="opt">
+            <label for="optLetterSpacing">字距偏移 (px)</label>
+            <div class="control"><input type="number" id="optLetterSpacing" value="0" step="0.01" min="-10" max="10"></div>
+          </div>
+          <div class="opt">
+            <label for="optWrap">文本框换行模式</label>
+            <div class="control">
+              <select id="optWrap">
+                <option value="none" selected>none（原生 text）</option>
+                <option value="foreignobject">foreignObject</option>
+              </select>
+            </div>
+          </div>
+          <div class="opt">
+            <label for="optDpi">PNG 预览 DPI</label>
+            <div class="control">
+              <select id="optDpi">
+                <option value="0" selected>原始尺寸</option>
+                <option value="144">144</option>
+                <option value="192">192</option>
+                <option value="300">300</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <div class="actions">
+        <button class="btn" id="convertBtn" disabled>开始转换</button>
+        <button class="btn ghost small" id="rerenderBtn" disabled title="用服务器已保存的 PSD 重新转换，不需要再上传（比如刚导入了字体）">重新渲染</button>
+        <button class="btn ghost small" id="resetBtn">重置</button>
+      </div>
+      <div class="progress hidden" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
+      <div class="status" id="status"></div>
+    </section>
+
+    <!-- Right: preview + downloads -->
+    <section class="card preview-card">
+      <div class="preview-head">
+        <h2 style="margin:0">3. 结果预览</h2>
+        <span class="meta" id="resultMeta"></span>
+        <div class="right">
+          <div class="tabs" id="previewTabs">
+            <button data-view="svg" class="active">SVG</button>
+            <button data-view="png">PNG</button>
+          </div>
+          <button class="btn ghost small" id="fitBtn">适应窗口</button>
+          <button class="btn ghost small" id="rerenderBtn2" disabled title="用已保存的 PSD 重新渲染（导入字体后用）">重新渲染</button>
+        </div>
+      </div>
+      <div class="preview-body" id="previewBody">
+        <div class="placeholder" id="placeholder">
+          <span class="icon">🖼️</span>
+          上传 PSD 后在此预览转换结果
+        </div>
+        <img id="previewImg" class="hidden" alt="转换结果预览">
+        <div class="loading-note hidden" id="previewLoading"></div>
+      </div>
+      <div class="preview-head" style="margin-top:14px; margin-bottom:0">
+        <label class="meta" for="optPngSource" title="PNG 的来源">PNG 来源</label>
+        <select id="optPngSource" class="mini" title="SVG 渲染＝跟随导入字体与文字修改；PSD 合成图＝PSD 里 Photoshop 自带的图，与 PSD 像素完全一致">
+          <option value="svg" selected>SVG 渲染</option>
+          <option value="psd">PSD 合成图</option>
+        </select>
+        <span class="meta" id="downloadHint">转换完成后可下载</span>
+        <div class="right">
+          <button class="btn small" id="downloadSvg" disabled>下载 SVG</button>
+          <button class="btn ghost small" id="downloadPng" disabled>下载 PNG</button>
+          <button class="btn ghost small" id="downloadZip" disabled title="SVG + 外置位图，适合超大文件">下载 ZIP</button>
+          <button class="btn ghost small" id="copyLink" disabled>复制链接</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fonts: uploaded here, installed into the container's fontconfig dir -->
+    <section class="card font-card">
+      <div class="preview-head" style="margin-bottom:10px">
+        <h2 style="margin:0">5. 字体</h2>
+        <span class="meta" id="fontCount"></span>
+      </div>
+
+      <!-- What the current document asks for but this server cannot draw -->
+      <div id="missingWrap"></div>
+
+      <div class="font-import">
+        <button class="btn small" id="fontPick">选择字体文件</button>
+        <button class="btn ghost small" id="fontPickDir">选择文件夹</button>
+        <input type="file" id="fontInput" accept=".ttf,.otf,.ttc,.otc,.woff,.woff2" multiple hidden>
+        <input type="file" id="fontDirInput" accept=".ttf,.otf,.ttc,.otc,.woff,.woff2" multiple webkitdirectory directory hidden>
+      </div>
+      <div class="hint" style="margin:8px 0 12px">
+        支持多选、可整目录导入（服务器按原目录结构保存，fontconfig 递归扫描，全部生效）。
+        存在 <code id="fontDir">/usr/local/share/fonts</code>。
+      </div>
+
+      <div class="font-list" id="fontList">
+        <div class="tl-empty">还没有导入字体</div>
+      </div>
+      <div class="tl-actions">
+        <span class="note" id="fontNote"></span>
+      </div>
+    </section>
+    <!-- Right: text layers of the document, editable in place -->
+    <section class="card text-card">
+      <div class="preview-head" style="margin-bottom:10px">
+        <h2 style="margin:0">4. 文字图层</h2>
+        <span class="meta" id="textCount"></span>
+        <div class="right">
+          <button class="btn ghost small" id="textResetAll" disabled title="丢弃尚未应用的修改">全部还原</button>
+        </div>
+      </div>
+      <div class="tl-toolbar">
+        <input type="text" id="textFilter" placeholder="筛选图层名 / 文字…">
+      </div>
+      <div class="hint hidden" id="textWarn" style="margin-bottom:8px">
+        当前转换关闭了「文字转原生 SVG 文本」，文字修改不会生效。请勾选该选项后重新转换。
+      </div>
+      <div class="tl-list" id="textList">
+        <div class="tl-empty" id="textEmpty">
+          转换完成后，这里会列出 PSD 里的文字图层。<br>
+          改完文字点「应用修改」，预览和导出会一起更新。
+        </div>
+      </div>
+      <div class="tl-actions">
+        <button class="btn" id="applyText" disabled>应用修改</button>
+        <span class="note" id="textNote"></span>
+      </div>
+    </section>
+
+  </div>
+
+  <footer>
+    纯本地转换，文件不会离开这台服务器 · 结果保留 <span id="ttlHours">24</span> 小时后自动清理 ·
+    <a href="/docs" target="_blank" rel="noopener">HTTP API 文档</a>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const dropzone = $("dropzone");
+  const fileInput = $("fileInput");
+  const fileInfo = $("fileInfo");
+  const urlInput = $("urlInput");
+  const convertBtn = $("convertBtn");
+  const resetBtn = $("resetBtn");
+  const rerenderBtn = $("rerenderBtn");
+  const rerenderBtn2 = $("rerenderBtn2");
+  const statusEl = $("status");
+  const previewImg = $("previewImg");
+  const placeholder = $("placeholder");
+  const resultMeta = $("resultMeta");
+  const downloadHint = $("downloadHint");
+  const downloadSvg = $("downloadSvg");
+  const downloadPng = $("downloadPng");
+  const downloadZip = $("downloadZip");
+  const progressWrap = $("progressWrap");
+  const progressBar = $("progressBar");
+  const copyLink = $("copyLink");
+  const fitBtn = $("fitBtn");
+  const tabs = $("previewTabs");
+  const textList = $("textList");
+  const textCount = $("textCount");
+  const textFilter = $("textFilter");
+  const applyText = $("applyText");
+  const textResetAll = $("textResetAll");
+  const textNote = $("textNote");
+  const textWarn = $("textWarn");
+  const previewLoading = $("previewLoading");
+  const fontList = $("fontList");
+  const fontCount = $("fontCount");
+  const fontPick = $("fontPick");
+  const fontInput = $("fontInput");
+  const fontNote = $("fontNote");
+  const fontPickDir = $("fontPickDir");
+  const fontDirInput = $("fontDirInput");
+  const missingWrap = $("missingWrap");
+
+  let selectedFile = null;
+  let job = null;          // { svg_url, download_svg_url, png_url, job }
+  let currentView = "svg";
+  let busy = false;
+  let revision = 0;        // bumped on every re-conversion, busts image caches
+
+  // ---------- helpers ----------
+  function fmtBytes(n) {
+    if (!Number.isFinite(n)) return "-";
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / (1024 * 1024)).toFixed(2) + " MB";
+  }
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+  function setStatus(msg, isError = false) {
+    statusEl.innerHTML = msg;
+    statusEl.classList.toggle("err", isError);
+  }
+  function refreshReady() {
+    convertBtn.disabled = busy || (!selectedFile && !urlInput.value.trim());
+    syncRerenderButtons();
+  }
+  function showFile(file) {
+    selectedFile = file;
+    if (file) {
+      urlInput.value = "";
+      fileInfo.textContent = `已选择：${file.name} · ${fmtBytes(file.size)}`;
+      fileInfo.classList.add("show");
+    } else {
+      fileInfo.classList.remove("show");
+      fileInfo.textContent = "";
+    }
+    refreshReady();
+  }
+
+  // ---------- file input ----------
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("drag");
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) showFile(f);
+  });
+  fileInput.addEventListener("change", () => showFile(fileInput.files[0] || null));
+  urlInput.addEventListener("input", () => {
+    if (urlInput.value.trim()) { selectedFile = null; fileInput.value = ""; showFile(null); }
+    refreshReady();
+  });
+
+  function setProgress(ratio) {
+    if (ratio === null) { progressWrap.classList.add("hidden"); progressBar.style.width = "0%"; return; }
+    progressWrap.classList.remove("hidden");
+    progressBar.style.width = Math.min(100, Math.max(0, ratio * 100)).toFixed(1) + "%";
+  }
+
+  // Upload the PSD as a raw body (?name=...) so multi-GB files stream to disk
+  // with real progress, instead of being buffered by a multipart encoder.
+  function uploadRaw(file, query, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/convert?name=" + encodeURIComponent(file.name) + "&" + query);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      xhr.onload = () => resolve(xhr);
+      xhr.onerror = () => reject(new Error("网络错误，上传中断"));
+      xhr.onabort = () => reject(new Error("上传已取消"));
+      xhr.send(file);
+    });
+  }
+
+  // ---------- options ----------
+  function readOptions() {
+    return {
+      enable_text: $("optText").checked,
+      enable_live_shapes: $("optShapes").checked,
+      include_hidden_layers: $("optHidden").checked,
+      embed_fonts: $("optEmbedFonts").checked,
+      enable_title: $("optTitles").checked,
+      image_format: $("optImageFormat").value,
+      font_format: $("optFontFormat").value,
+      letter_spacing_offset: $("optLetterSpacing").value || "0",
+      text_wrapping: $("optWrap").value,
+    };
+  }
+
+  // ---------- preview ----------
+  function bust(url) {
+    return url + (url.includes("?") ? "&" : "?") + "v=" + revision;
+  }
+  function setView(view) {
+    currentView = view;
+    [...tabs.querySelectorAll("button")].forEach((b) =>
+      b.classList.toggle("active", b.dataset.view === view));
+    if (!job) return;
+    if (view === "svg") {
+      previewLoading.classList.add("hidden");
+      // Prefer the single-file SVG (data URIs) so the browser renders bitmaps
+      // without extra requests; fall back to the external-bitmap version.
+      previewImg.src = bust((job.job && job.job.embedded_svg_size)
+        ? job.svg_url + "?embedded=true"
+        : job.svg_url);
+    } else {
+      const dpi = $("optDpi").value;
+      previewImg.src = bust(`${job.png_url}?dpi=${encodeURIComponent(dpi)}&source=${pngSource()}`);
+      previewLoading.innerHTML = pngSource() === "psd"
+        ? '<span class="spinner"></span>正在读取 PSD 自带的合成图…'
+        : '<span class="spinner"></span>正在栅格化 PNG，超大文档可能需要几分钟…';
+      previewLoading.classList.remove("hidden");
+    }
+    previewImg.classList.remove("hidden");
+    placeholder.classList.add("hidden");
+  }
+  previewImg.addEventListener("load", () => previewLoading.classList.add("hidden"));
+  previewImg.addEventListener("error", () => previewLoading.classList.add("hidden"));
+  tabs.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (btn) setView(btn.dataset.view);
+  });
+  fitBtn.addEventListener("click", () => {
+    previewImg.classList.toggle("actual");
+    fitBtn.textContent = previewImg.classList.contains("actual") ? "适应窗口" : "原始大小";
+  });
+  $("optDpi").addEventListener("change", () => { if (job && currentView === "png") setView("png"); });
+  $("optPngSource").addEventListener("change", () => { if (job && currentView === "png") setView("png"); });
+
+  function pngSource() {
+    const el = $("optPngSource");
+    return el ? el.value : "svg";
+  }
+
+  function updateResultMeta() {
+    if (!job || !job.job) return;
+    const meta = job.job;
+    const dims = meta.width && meta.height ? `${meta.width}×${meta.height} · ` : "";
+    resultMeta.textContent = `${meta.stem}.svg · ${dims}${fmtBytes(meta.svg_size)} · 源文件 ${fmtBytes(meta.input_size)}`;
+    if (meta.embedded_svg_size) {
+      downloadHint.textContent = `输出：SVG ${fmtBytes(meta.svg_size)} · 单文件版 ${fmtBytes(meta.embedded_svg_size)}`;
+    } else {
+      downloadHint.textContent = `输出：SVG ${fmtBytes(meta.svg_size)} + 外置位图 ${fmtBytes(meta.images_size || 0)}（请下载 ZIP）`;
+    }
+    downloadSvg.disabled = downloadPng.disabled = copyLink.disabled = false;
+    downloadZip.disabled = !meta.images_size;
+  }
+
+  // ---------- text layers ----------
+  function textLayers() { return (job && job.job && job.job.text_layers) || []; }
+  function originalLayers() { return (job && job.job && job.job.text_layers_original) || []; }
+
+  function renderTextLayers() {
+    const layers = textLayers();
+    const originals = new Map();
+    for (const entry of originalLayers()) originals.set(entry.index, entry);
+    textList.innerHTML = "";
+    textCount.textContent = layers.length ? `${layers.length} 个文字图层` : "";
+    const options = job && job.job && job.job.options;
+    textWarn.classList.toggle("hidden", !options || options.enable_text !== false);
+    if (!layers.length) {
+      const empty = document.createElement("div");
+      empty.className = "tl-empty";
+      empty.innerHTML = job
+        ? "这个任务里没有可编辑的文字图层。<br>文字可能已栅格化，或该任务由旧版本创建 —— 重新转换一次即可识别。"
+        : "转换完成后，这里会列出 PSD 里的文字图层。<br>改完文字点「应用修改」，预览和导出会一起更新。";
+      textList.appendChild(empty);
+      syncTextState();
+      renderMissingFonts();
+      return;
+    }
+    for (const layer of layers) {
+      textList.appendChild(buildTextRow(layer, originals.get(layer.index) || layer));
+    }
+    textFilter.value = "";
+    syncTextState();
+    renderMissingFonts();
+  }
+
+  // One editable row per text layer. `baseline` is the PSD original, so "还原"
+  // always goes back to the file's own text instead of the last applied edit.
+  function buildTextRow(layer, baseline) {
+    const el = document.createElement("div");
+    el.className = "tl";
+    el.dataset.index = String(layer.index);
+    el._baseline = baseline.text;   // PSD original, used by "还原" and for diffing
+    el._current = layer.text;       // last applied text, used to detect unsaved edits
+    el._search = [layer.name, layer.path, layer.text, baseline.text].filter(Boolean).join(" ").toLowerCase();
+
+    const head = document.createElement("div");
+    head.className = "tl-head";
+    const name = document.createElement("span");
+    name.className = "tl-name";
+    name.textContent = layer.name || layer.path || `图层 ${layer.index}`;
+    name.title = [layer.path, layer.font].filter(Boolean).join("\n");
+    const meta = document.createElement("span");
+    meta.className = "tl-meta";
+    if (layer.color) {
+      const swatch = document.createElement("span");
+      swatch.className = "tl-swatch";
+      swatch.style.background = layer.color;
+      meta.appendChild(swatch);
+      meta.appendChild(document.createTextNode(" "));
+    }
+    const bits = [];
+    if (layer.font_size) bits.push(`${layer.font_size}px`);
+    if (layer.font_family) bits.push(layer.font_family);
+    meta.appendChild(document.createTextNode(bits.join(" · ")));
+    if (layer.font_available === false) {
+      const tag = document.createElement("span");
+      tag.className = "tag-miss";
+      tag.textContent = "字体缺失";
+      tag.title = `服务器没有这些字体，会用替代字体渲染，文字宽度和位置可能与 PSD 不一致：\n${
+        (layer.missing_fonts || []).join("\n") || (layer.fonts || []).join("\n")}`;
+      meta.appendChild(tag);
+    }
+    head.append(name, meta);
+
+    const area = document.createElement("textarea");
+    area.value = layer.text;   // current, so applied edits survive a re-render
+    area.rows = Math.max(1, Math.min(6, layer.text.split("\n").length));
+    area.spellcheck = false;
+    area.addEventListener("input", () => syncTextState());
+
+    const foot = document.createElement("div");
+    foot.className = "tl-foot";
+    const box = document.createElement("span");
+    box.textContent = `${layer.width}×${layer.height} · x ${layer.left} · y ${layer.top}`;
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "btn ghost small";
+    reset.textContent = "还原";
+    reset.title = "恢复成 PSD 里的原始文字";
+    reset.addEventListener("click", () => {
+      area.value = baseline.text;
+      syncTextState();
+    });
+    foot.append(box, reset);
+
+    el.append(head, area, foot);
+    return el;
+  }
+
+  function syncTextState() {
+    let dirty = 0;
+    for (const row of textList.querySelectorAll(".tl")) {
+      const area = row.querySelector("textarea");
+      const changed = !!area && area.value !== row._current;
+      row.classList.toggle("dirty", changed);
+      if (changed) dirty += 1;
+    }
+    applyText.disabled = busy || dirty === 0;
+    applyText.textContent = dirty ? `应用修改 (${dirty})` : "应用修改";
+    textResetAll.disabled = dirty === 0;
+    textNote.textContent = dirty ? "应用后会重新转换一次，预览与下载一起更新" : "";
+    return dirty;
+  }
+
+  textFilter.addEventListener("input", () => {
+    const needle = textFilter.value.trim().toLowerCase();
+    for (const row of textList.querySelectorAll(".tl")) {
+      row.classList.toggle("hidden", !!needle && !row._search.includes(needle));
+    }
+  });
+
+  textResetAll.addEventListener("click", () => {
+    for (const row of textList.querySelectorAll(".tl")) {
+      const area = row.querySelector("textarea");
+      if (area) area.value = row._baseline;
+    }
+    syncTextState();
+  });
+
+  // ---------- fonts ----------
+  let importedFonts = [];
+  let importedFolders = [];
+  const FONT_RE = /\.(ttf|otf|ttc|otc|woff2?)$/i;
+
+  function fmtDate(ts) {
+    if (!ts) return "";
+    const d = new Date(ts * 1000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function setFontBusy(busyNow, text) {
+    fontPick.disabled = fontPickDir.disabled = busyNow;
+    if (text !== undefined) fontNote.textContent = text;
+  }
+
+  // Group imported fonts by the folder they were uploaded into, so a folder
+  // import reads as one unit (and can be removed as one).
+  function renderFonts(newIds) {
+    fontList.innerHTML = "";
+    fontCount.textContent = importedFonts.length ? `${importedFonts.length} 个已导入` : "";
+    if (!importedFonts.length) {
+      const empty = document.createElement("div");
+      empty.className = "tl-empty";
+      empty.innerHTML = "还没有导入字体<br><span style='font-size:11.5px'>支持 .ttf / .otf / .ttc / .otc / .woff / .woff2</span>";
+      fontList.appendChild(empty);
+      return;
+    }
+
+    const byFolder = new Map();
+    for (const font of importedFonts) {
+      const folder = font.folder && font.folder !== "." ? font.folder : "";
+      if (!byFolder.has(folder)) byFolder.set(folder, []);
+      byFolder.get(folder).push(font);
+    }
+    const folderNames = [...byFolder.keys()].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+
+    for (const folder of folderNames) {
+      const fonts = byFolder.get(folder);
+      if (folder) {
+        const head = document.createElement("div");
+        head.className = "font-folder-head";
+        const path = document.createElement("span");
+        path.className = "path";
+        path.textContent = "📁 " + folder;
+        path.title = folder;
+        const cnt = document.createElement("span");
+        cnt.textContent = `${fonts.length} 个`;
+        const delAll = document.createElement("button");
+        delAll.type = "button";
+        delAll.className = "btn ghost small";
+        delAll.textContent = "删除目录";
+        delAll.addEventListener("click", () => deleteFolder(folder, fonts.length));
+        const grow = document.createElement("span");
+        grow.className = "grow";
+        head.append(path, cnt, grow, delAll);
+        fontList.appendChild(head);
+      }
+      for (const font of fonts) fontList.appendChild(buildFontRow(font, newIds));
+    }
+  }
+
+  function buildFontRow(font, newIds) {
+    const row = document.createElement("div");
+    row.className = "font-item" + (newIds && newIds.has(font.id) ? " is-new" : "");
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = font.family || font.filename;
+    name.title = [
+      `PostScript: ${(font.postscript_names || []).join(", ") || "-"}`,
+      `文件: ${font.filename}`,
+      `导入: ${fmtDate(font.uploaded)}`,
+    ].join("\n");
+
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    const faces = (font.faces || []).length;
+    meta.textContent = [fmtBytes(font.size), faces > 1 ? `${faces} 字重` : ""].filter(Boolean).join(" · ");
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn ghost small del";
+    del.textContent = "删除";
+    del.addEventListener("click", () => deleteFont(font));
+
+    row.append(name, meta, del);
+    return row;
+  }
+
+  function applyFontPayload(data) {
+    importedFonts = data.fonts || [];
+    importedFolders = data.folders || [];
+    renderFonts();
+    if (data.font_dir) $("fontDir").textContent = data.font_dir;
+  }
+
+  async function loadFonts(newIds) {
+    try {
+      const res = await fetch("/api/fonts");
+      if (!res.ok) return;
+      const data = await res.json();
+      importedFonts = data.fonts || [];
+      importedFolders = data.folders || [];
+      renderFonts(newIds);
+      if (data.font_dir) $("fontDir").textContent = data.font_dir;
+      if (data.writable === false) {
+        fontNote.textContent = `字体目录 ${data.font_dir} 不可写，导入会失败（检查卷挂载权限）`;
+      }
+    } catch (_) { /* ignore */ }
+  }
+
+  // `items` is [{file, path}] where `path` keeps the folder structure a
+  // directory picker (or a dropped folder) gave us.
+  function uploadFonts(items) {
+    const valid = items.filter((it) => FONT_RE.test(it.file.name));
+    const skipped = items.length - valid.length;
+    if (!valid.length) {
+      setFontBusy(false, "❌ 选中的文件里没有字体（支持 .ttf/.otf/.ttc/.otc/.woff/.woff2）");
+      return;
+    }
+    const form = new FormData();
+    for (const it of valid) {
+      form.append("file", it.file, it.file.name);
+      // Sent in the same order as the files; the server pairs them up.
+      form.append("path", it.path || it.file.name);
+    }
+    const folders = new Set(valid.map((it) => (it.path || "").includes("/") ? it.path.split("/")[0] : ""));
+    setFontBusy(true, `正在导入 ${valid.length} 个字体${folders.size > 1 || (!folders.has("") && valid.length) ? "（含目录结构）" : ""}…`);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/fonts");
+    xhr.onload = () => {
+      setFontBusy(false);
+      let body = null;
+      try { body = JSON.parse(xhr.responseText); } catch (_) {}
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const detail = body && body.detail;
+        fontNote.textContent = "❌ " + (typeof detail === "string" ? detail : `导入失败 HTTP ${xhr.status}`);
+        return;
+      }
+      importedFonts = body.fonts || [];
+      importedFolders = body.folders || [];
+      const newIds = new Set((body.installed || []).map((f) => f.id));
+      renderFonts(newIds);
+      const ok = (body.installed || []).length;
+      const dup = (body.installed || []).filter((f) => f.duplicate).length;
+      const errs = body.errors || [];
+      fontNote.textContent = [
+        ok ? `✅ 已导入 ${ok - dup} 个字体${dup ? `（${dup} 个已存在）` : ""}` : "",
+        skipped ? `${skipped} 个非字体文件已跳过` : "",
+        errs.length ? `⚠️ ${errs.length} 个失败：` + errs.slice(0, 3).map((e) => `${e.name}（${e.error}）`).join("；") : "",
+      ].filter(Boolean).join("  ");
+      if (ok) {
+        toast(`已导入 ${ok - dup} 个字体`);
+        if (job && textLayers().length) {
+          textNote.textContent = "字体已更新，点「应用修改」重新转换即可用新字体渲染";
+        }
+        // Missing-font list is stale after an import.
+        renderMissingFonts();
+      }
+    };
+    xhr.onerror = () => setFontBusy(false, "❌ 网络错误，上传中断");
+    xhr.send(form);
+  }
+
+  async function deleteFont(font) {
+    if (!confirm(`删除字体「${font.family || font.filename}」？删除后需要重新转换才能看到效果。`)) return;
+    try {
+      const res = await fetch(`/api/fonts/${font.id}`, { method: "DELETE" });
+      let body = null;
+      try { body = await res.json(); } catch (_) {}
+      if (!res.ok) throw new Error((body && body.detail) || `HTTP ${res.status}`);
+      applyFontPayload(body);
+      fontNote.textContent = "已删除";
+      toast("字体已删除");
+      renderMissingFonts();
+    } catch (err) {
+      fontNote.textContent = "❌ " + (err.message || err);
+    }
+  }
+
+  async function deleteFolder(folder, count) {
+    if (!confirm(`删除目录「${folder}」里的 ${count} 个字体？`)) return;
+    try {
+      const res = await fetch(`/api/fonts/folder?path=${encodeURIComponent(folder)}`, { method: "DELETE" });
+      let body = null;
+      try { body = await res.json(); } catch (_) {}
+      if (!res.ok) throw new Error((body && body.detail) || `HTTP ${res.status}`);
+      applyFontPayload(body);
+      fontNote.textContent = `已删除目录，共 ${body.deleted} 个字体`;
+      toast("目录已删除");
+      renderMissingFonts();
+    } catch (err) {
+      fontNote.textContent = "❌ " + (err.message || err);
+    }
+  }
+
+  // Recursively read a dropped folder (File System Entries API).
+  function readEntry(entry, prefix, out) {
+    return new Promise((resolve) => {
+      if (!entry) return resolve();
+      if (entry.isFile) {
+        entry.file(
+          (file) => {
+            if (FONT_RE.test(file.name)) out.push({ file, path: (prefix || "") + file.name });
+            resolve();
+          },
+          () => resolve()
+        );
+        return;
+      }
+      const reader = entry.createReader();
+      const collected = [];
+      const readBatch = () => {
+        reader.readEntries(async (batch) => {
+          if (!batch.length) {
+            for (const child of collected) {
+              await readEntry(child, (prefix || "") + entry.name + "/", out);
+            }
+            resolve();
+            return;
+          }
+          collected.push(...batch);
+          readBatch();
+        }, () => resolve());
+      };
+      readBatch();
+    });
+  }
+
+  fontPick.addEventListener("click", () => fontInput.click());
+  fontInput.addEventListener("change", () => {
+    uploadFonts([...fontInput.files].map((f) => ({ file: f, path: f.name })));
+    fontInput.value = "";
+  });
+
+  fontPickDir.addEventListener("click", () => fontDirInput.click());
+  fontDirInput.addEventListener("change", () => {
+    // webkitRelativePath carries the picked folder, e.g. "fonts/sub/a.ttf".
+    uploadFonts([...fontDirInput.files].map((f) => ({ file: f, path: f.webkitRelativePath || f.name })));
+    fontDirInput.value = "";
+  });
+
+  // Drag & drop: files, and folders when the browser exposes entries.
+  const fontCard = fontList.closest(".card");
+  if (fontCard) {
+    fontCard.addEventListener("dragover", (e) => { e.preventDefault(); fontCard.classList.add("drag"); });
+    fontCard.addEventListener("dragleave", () => fontCard.classList.remove("drag"));
+    fontCard.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      fontCard.classList.remove("drag");
+      const dt = e.dataTransfer;
+      if (!dt) return;
+      const entries = [...(dt.items || [])]
+        .map((item) => (item.webkitGetAsEntry ? item.webkitGetAsEntry() : null))
+        .filter(Boolean);
+      if (entries.length) {
+        const out = [];
+        for (const entry of entries) await readEntry(entry, "", out);
+        if (out.length) { uploadFonts(out); return; }
+      }
+      const files = [...(dt.files || [])];
+      if (files.length) uploadFonts(files.map((f) => ({ file: f, path: f.name })));
+    });
+  }
+
+  // ---------- missing fonts ----------
+  // One row per font the current document needs but the server cannot draw,
+  // aggregated across all text layers so it reads as a to-do list.
+  function renderMissingFonts() {
+    missingWrap.innerHTML = "";
+    const layers = textLayers();
+    if (!layers.length) return;
+
+    const counts = new Map();
+    for (const layer of layers) {
+      const names = (layer.missing_fonts && layer.missing_fonts.length)
+        ? layer.missing_fonts
+        : (layer.font_available === false ? (layer.fonts || []) : []);
+      for (const name of names) counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    if (!counts.size) {
+      // Distinguish "all good" from "this job predates the check".
+      const checked = layers.some((l) => l.font_available !== undefined);
+      if (checked) {
+        const ok = document.createElement("div");
+        ok.className = "missing-all-ok";
+        ok.textContent = "✅ PSD 用到的字体都在服务器上";
+        missingWrap.appendChild(ok);
+      }
+      return;
+    }
+
+    const block = document.createElement("div");
+    block.className = "missing-block";
+    const head = document.createElement("div");
+    head.className = "head";
+    const title = document.createElement("span");
+    title.textContent = "缺字体";
+    const n = document.createElement("span");
+    n.className = "n";
+    n.textContent = `${counts.size} 个`;
+    head.append(title, n);
+
+    const list = document.createElement("div");
+    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    const LIMIT = 8;
+    const renderItems = (limit) => {
+      list.innerHTML = "";
+      for (const [name, count] of sorted.slice(0, limit)) {
+        const item = document.createElement("div");
+        item.className = "missing-item";
+        const ps = document.createElement("span");
+        ps.className = "ps";
+        ps.textContent = name;
+        ps.title = name;
+        const cnt = document.createElement("span");
+        cnt.className = "cnt";
+        cnt.textContent = `${count} 个图层`;
+        item.append(ps, cnt);
+        list.appendChild(item);
+      }
+      if (sorted.length > limit) {
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "missing-toggle";
+        more.textContent = `还有 ${sorted.length - limit} 个…`;
+        more.addEventListener("click", () => renderItems(sorted.length));
+        list.appendChild(more);
+      }
+    };
+    renderItems(LIMIT);
+
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    hint.style.marginTop = "6px";
+    hint.textContent = "缺字体时字形宽度不同，多行文字和叠放的描边层会位移。把这些字体导入后重新转换即可。";
+
+    block.append(head, list, hint);
+    missingWrap.appendChild(block);
+  }
+
+  // ---------- re-render (no re-upload) ----------
+  // After importing fonts the job's own PSD is already on the server, so a
+  // re-conversion is all that is needed; uploading the file again is wasteful.
+  function syncRerenderButtons() {
+    const ready = !!job && !busy && !!job.render_url;
+    rerenderBtn.disabled = !ready;
+    rerenderBtn2.disabled = !ready;
+    rerenderBtn.textContent = ready ? "重新渲染" : "重新渲染";
+  }
+
+  async function rerender() {
+    if (!job || busy) return;
+    busy = true;
+    rerenderBtn.disabled = rerenderBtn2.disabled = true;
+    convertBtn.disabled = true;
+    const label = rerenderBtn.innerHTML;
+    rerenderBtn.innerHTML = '<span class="spinner"></span>渲染中…';
+    rerenderBtn2.innerHTML = '<span class="spinner"></span>渲染中…';
+    setStatus("正在用当前字体重新转换…");
+    try {
+      const res = await fetch(job.render_url, { method: "POST" });
+      let body = null;
+      try { body = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const detail = body && (body.detail || body.message);
+        throw new Error(typeof detail === "string" ? detail : `HTTP ${res.status}`);
+      }
+      if (!body || !body.job) throw new Error("服务返回异常");
+      job = body;
+      revision += 1;
+      updateResultMeta();
+      renderTextLayers();
+      setView(currentView);
+      setStatus(`✅ 重新渲染完成，用时 ${body.job.elapsed}s${body.job.renders > 1 ? `（第 ${body.job.renders} 次）` : ""}`);
+      toast("已重新渲染");
+    } catch (err) {
+      setStatus("❌ " + (err.message || err), true);
+    } finally {
+      busy = false;
+      rerenderBtn.innerHTML = label;
+      rerenderBtn2.innerHTML = "重新渲染";
+      convertBtn.disabled = false;
+      refreshReady();
+      syncRerenderButtons();
+    }
+  }
+
+  rerenderBtn.addEventListener("click", rerender);
+  rerenderBtn2.addEventListener("click", rerender);
+
+  applyText.addEventListener("click", applyTextEdits);
+
+  async function applyTextEdits() {
+    if (!job || busy) return;
+    const edits = [];
+    let empty = 0;
+    for (const row of textList.querySelectorAll(".tl")) {
+      const area = row.querySelector("textarea");
+      if (!area || area.value === row._baseline) continue;
+      if (!area.value.trim()) { empty += 1; continue; }
+      edits.push({ index: Number(row.dataset.index), text: area.value });
+    }
+    if (empty) {
+      setStatus("❌ 文字不能为空，请填写内容或点「还原」", true);
+      return;
+    }
+
+    busy = true;
+    applyText.disabled = true;
+    applyText.innerHTML = '<span class="spinner"></span>重新转换…';
+    setStatus(edits.length ? `正在应用 ${edits.length} 个文字图层的修改…` : "正在还原为 PSD 原始文字…");
+    try {
+      const res = await fetch(job.text_url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layers: edits }),
+      });
+      let body = null;
+      try { body = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const detail = body && (body.detail || body.message);
+        throw new Error(typeof detail === "string" ? detail : `HTTP ${res.status}`);
+      }
+      if (!body || !body.job) throw new Error("服务返回异常");
+      job = body;
+      revision += 1;
+      updateResultMeta();
+      renderTextLayers();
+      setView(currentView);
+      setStatus(edits.length ? `✅ 已更新 ${edits.length} 个文字图层` : "✅ 已还原为 PSD 原始文字");
+      if (edits.length) toast("文字修改已生效");
+    } catch (err) {
+      setStatus("❌ " + (err.message || err), true);
+    } finally {
+      busy = false;
+      applyText.innerHTML = "应用修改";
+      syncTextState();
+    }
+  }
+
+  // ---------- convert ----------
+  async function convert() {
+    if (busy) return;
+    busy = true;
+    convertBtn.disabled = true;
+    convertBtn.innerHTML = '<span class="spinner"></span>处理中…';
+    downloadSvg.disabled = downloadPng.disabled = downloadZip.disabled = copyLink.disabled = true;
+    setProgress(null);
+    const started = performance.now();
+
+    const opts = readOptions();
+    const query = new URLSearchParams(opts).toString();
+
+    try {
+      let data = null;
+      if (selectedFile) {
+        // Raw streaming upload, with progress for large files.
+        setStatus(`正在上传 ${fmtBytes(selectedFile.size)}…`);
+        const xhr = await uploadRaw(selectedFile, query, (r) => {
+          setProgress(r);
+          setStatus(`正在上传 ${fmtBytes(selectedFile.size * r)} / ${fmtBytes(selectedFile.size)}`);
+        });
+        setProgress(null);
+        let body = null;
+        try { body = JSON.parse(xhr.responseText); } catch (_) {}
+        if (xhr.status < 200 || xhr.status >= 300) {
+          const detail = (body && (body.detail || body.message)) || `HTTP ${xhr.status}`;
+          throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+        }
+        data = body;
+        setStatus("上传完成，正在转换…");
+      } else {
+        const url = urlInput.value.trim();
+        if (!url) throw new Error("请选择文件或填写 URL");
+        setStatus("正在下载并转换远程文件…");
+        const res = await fetch("/api/convert?source_url=" + encodeURIComponent(url) + "&" + query, {
+          method: "POST",
+        });
+        let body = null;
+        try { body = await res.json(); } catch (_) {}
+        if (!res.ok) {
+          const detail = (body && (body.detail || body.message)) || `HTTP ${res.status}`;
+          throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+        }
+        data = body;
+      }
+
+      if (!data || !data.job) throw new Error("服务返回异常");
+
+      job = data;
+      revision += 1;
+      const elapsed = (data.job && data.job.elapsed) || ((performance.now() - started) / 1000).toFixed(1);
+      setStatus(`✅ 转换完成，用时 ${elapsed}s`);
+      if (data.job.note) toast(data.job.note);
+      updateResultMeta();
+      renderTextLayers();
+      previewImg.classList.remove("actual");
+      fitBtn.textContent = "适应窗口";
+      setView("svg");
+    } catch (err) {
+      job = null;
+      previewImg.classList.add("hidden");
+      placeholder.classList.remove("hidden");
+      resultMeta.textContent = "";
+      downloadHint.textContent = "转换完成后可下载";
+      renderTextLayers();
+      setStatus("❌ " + (err.message || err), true);
+    } finally {
+      setProgress(null);
+      busy = false;
+      convertBtn.innerHTML = "开始转换";
+      refreshReady();
+      syncTextState();
+    }
+  }
+
+  convertBtn.addEventListener("click", convert);
+
+  // ---------- downloads / reset ----------
+  downloadSvg.addEventListener("click", () => {
+    if (!job) return;
+    // Prefer the embedded single-file SVG: a lone .svg keeps its bitmaps and
+    // still renders when opened outside this server.
+    const embedded = job.job && job.job.embedded_svg_size;
+    location.href = bust(job.download_svg_url + (embedded ? "?embedded=true" : ""));
+  });
+  downloadPng.addEventListener("click", () => {
+    if (!job) return;
+    const dpi = $("optDpi").value;
+    location.href = bust(
+      `${job.png_url}?dpi=${encodeURIComponent(dpi)}&download=true&source=${pngSource()}`
+    );
+  });
+  downloadZip.addEventListener("click", () => { if (job) location.href = bust(job.download_bundle_url); });
+  copyLink.addEventListener("click", async () => {
+    if (!job) return;
+    const url = new URL(job.svg_url, location.origin).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("链接已复制");
+    } catch (_) {
+      window.prompt("复制此链接：", url);
+    }
+  });
+  resetBtn.addEventListener("click", () => {
+    selectedFile = null;
+    fileInput.value = "";
+    urlInput.value = "";
+    showFile(null);
+    job = null;
+    revision = 0;
+    previewImg.classList.add("hidden");
+    placeholder.classList.remove("hidden");
+    resultMeta.textContent = "";
+    downloadHint.textContent = "转换完成后可下载";
+    downloadSvg.disabled = downloadPng.disabled = downloadZip.disabled = copyLink.disabled = true;
+    renderTextLayers();
+    setProgress(null);
+    setStatus("");
+  });
+
+  // ---------- boot ----------
+  loadFonts();
+
+  fetch("/api/config")
+    .then((r) => r.json())
+    .then((cfg) => {
+      $("maxUpload").textContent = cfg.max_upload_mb
+        ? `${cfg.max_upload_mb} MB 以内`
+        : "不限大小";
+      if (cfg.job_ttl_hours) $("ttlHours").textContent = Math.round(cfg.job_ttl_hours);
+      if (cfg.version) $("versionBadge").textContent = "psd2svg " + cfg.version;
+    })
+    .catch(() => {});
+})();
+</script>
+</body>
+</html>
