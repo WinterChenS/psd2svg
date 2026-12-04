@@ -15,8 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Warnings when conversion approaches resource limits** (#501)
   - Warn once per conversion at 80% of file-size and layer-depth limits, 90% of the image-dimension limit, and 50% and 75% of the timeout.
 
+- **`PSD2SVG_WEBP_EFFORT` and `PSD2SVG_WEBP_QUALITY` control WebP encoding**
+  - `PSD2SVG_WEBP_EFFORT` (0-6) picks the libwebp method; the default of 0 gives up a few percent of size for a large share of the conversion time.
+
+- **Docker Compose deployment with a web UI**
+  - Upload a PSD, preview it, edit text layers, import fonts, and download SVG/PNG; see `DEPLOY.md` in the repository root.
+
+### Changed
+
+- **`href` is mirrored as `xlink:href` on resource-referencing elements**
+  - An exported SVG keeps its images and definitions in SVG 1.1 consumers that do not read plain `href`.
+
 ### Fixed
 
+- **Translation-only shape transforms are no longer applied twice**
+  - Shapes whose `Trnf` is a pure translation keep Photoshop's position instead of being offset by it.
+- **Manual kerning applies to a paragraph's first character**
+  - Photoshop's manual kerning is the spacing before a character, so a paragraph whose first character has kerning no longer shifts by it.
+- **Custom font mappings survive conversion without font embedding**
+  - A `font_mapping=` passed to conversion is used again when PostScript names are resolved from the static table.
 - **Vertical paragraph indents follow the text direction** (#525)
   - Start and end indents in `foreignObject` text use logical inline padding.
 - **Restore SVG element names after loading an exported document** (#502)
