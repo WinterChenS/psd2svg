@@ -1,0 +1,84 @@
+name: psd2svg
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      # Needed so the build can reach a proxy running on the host's 127.0.0.1
+      # (e.g. 127.0.0.1:7897). Remove if you build without a proxy.
+      network: host
+      args:
+        HTTP_PROXY: ${BUILD_PROXY-http://127.0.0.1:7897}
+        HTTPS_PROXY: ${BUILD_PROXY-http://127.0.0.1:7897}
+    image: psd2svg-web:0.15.0
+    container_name: psd2svg-web
+    restart: unless-stopped
+    ports:
+      - "${PSD2SVG_PORT:-8080}:8000"
+    environment:
+      # Upload / job retention / resource limits
+      # 0 = no web-layer limit (container memory limit still applies)
+      PSD2SVG_MAX_UPLOAD_MB: "${PSD2SVG_MAX_UPLOAD_MB:-0}"
+      PSD2SVG_MAX_URL_MB: "${PSD2SVG_MAX_URL_MB:-0}"
+      PSD2SVG_JOB_TTL_HOURS: "${PSD2SVG_JOB_TTL_HOURS:-24}"
+      PSD2SVG_MAX_JOBS: "${PSD2SVG_MAX_JOBS:-200}"
+      PSD2SVG_MAX_DPI: "${PSD2SVG_MAX_DPI:-600}"
+      # Conversion worker processes (set >1 only if you have RAM/CPU to spare)
+      PSD2SVG_WORKERS: "${PSD2SVG_WORKERS:-1}"
+      # psd2svg built-in limits
+      PSD2SVG_TIMEOUT: "${PSD2SVG_TIMEOUT:-1800}"
+      PSD2SVG_MAX_LAYER_DEPTH: "${PSD2SVG_MAX_LAYER_DEPTH:-100}"
+      # 0 = disabled; oversized layers fall back to PNG instead of WebP
+      PSD2SVG_MAX_IMAGE_DIMENSION: "${PSD2SVG_MAX_IMAGE_DIMENSION:-0}"
+      PSD2SVG_MAX_OUTPUT_PIXELS: "${PSD2SVG_MAX_OUTPUT_PIXELS:-268435456}"
+      # psd2svg file-size cap (bytes); 0 = disabled. Default 0 here: the web
+      # layer and the container memory limit are the real guards.
+      PSD2SVG_MAX_FILE_SIZE: "${PSD2SVG_MAX_FILE_SIZE:-0}"
+      PSD2SVG_MAX_TOTAL_PIXELS: "${PSD2SVG_MAX_TOTAL_PIXELS:-0}"
+      # psd-tools per-allocation budget: an integer of bytes or "unlimited".
+      # Multi-GB PSDs often need more than the 4 GiB default for one layer.
+      PSD_TOOLS_MAX_ALLOC_BYTES: "${PSD_TOOLS_MAX_ALLOC_BYTES:-unlimited}"
+      # Single-file SVG is produced only below this bitmap payload size
+      PSD2SVG_EMBED_THRESHOLD_MB: "${PSD2SVG_EMBED_THRESHOLD_MB:-24}"
+      # Longest side of the generated PNG preview
+      PSD2SVG_PREVIEW_MAX_PX: "${PSD2SVG_PREVIEW_MAX_PX:-2400}"
+      # SVG→PNG 渲染器：browser（headless Chromium，默认）或 resvg
+      # resvg 在“遮罩里的位图很大或很多”时会慢到几分钟，browser 只需几秒
+      PSD2SVG_RASTERIZER: "${PSD2SVG_RASTERIZER:-browser}"
+      # 用 resvg 时，遮罩位图超过这个 MP 就直接报错而不是卡死
+      PSD2SVG_RESVG_MASK_MP: "${PSD2SVG_RESVG_MASK_MP:-8}"
+      # WebP 编码力度 0-6（默认 0 最快，6 最省体积）。大文件转换时间主要花在这里
+      PSD2SVG_WEBP_EFFORT: "${PSD2SVG_WEBP_EFFORT:-0}"
+      # Eager preview during conversion, only up to this many canvas pixels
+      PSD2SVG_EAGER_PREVIEW_PIXELS: "${PSD2SVG_EAGER_PREVIEW_PIXELS:-25165824}"
+      # 遮罩里位图的总面积超过这个 MiB 值时，预览 PNG 改为按需渲染
+      # （resvg 会按位图原始尺寸逐遮罩栅格化，超大文件会慢到几分钟）
+      PSD2SVG_EAGER_PREVIEW_MASK_MP: "${PSD2SVG_EAGER_PREVIEW_MASK_MP:-48}"
+      # Fonts imported through the web UI (see /api/fonts)
+      PSD2SVG_FONT_DIR: "${PSD2SVG_FONT_DIR:-/usr/local/share/fonts}"
+      PSD2SVG_MAX_FONT_MB: "${PSD2SVG_MAX_FONT_MB:-64}"
+      PSD2SVG_MAX_FONT_BATCH: "${PSD2SVG_MAX_FONT_BATCH:-500}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - psd2svg-data:/data
+      # Uploaded fonts live where fontconfig looks for system fonts, so a
+      # container rebuild/recreate keeps them without baking them into the image.
+      - psd2svg-fonts:/usr/local/share/fonts
+    # Large PSDs decode many big bitmaps; give the container room to breathe.
+    shm_size: 1g
+    mem_limit: "${PSD2SVG_MEM_LIMIT:-16g}"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  psd2svg-data:
+  psd2svg-fonts:

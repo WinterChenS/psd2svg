@@ -1438,12 +1438,20 @@ class TextConverter(ConverterProtocol):
         # adjusts the space before it.
         # NOTE: letter-spacing adds space AFTER characters,
         # so we can't use it for kerning.
-        if (
-            style.kerning != 0
-            and kerning_reference_size is not None
-            and span.text.strip("\r")
-        ):
-            kerning_offset = style.kerning / 1000 * kerning_reference_size
+        if style.kerning != 0 and span.text.strip("\r"):
+            # Photoshop manual kerning is the spacing *before* the character, so
+            # on the first character of a paragraph it displaces the whole line.
+            # Skipping it at a paragraph boundary (because there is no preceding
+            # character to kern against) left such a line off by its kerning: a
+            # headline layer with kerning -360 rendered 21 px to the right of
+            # where Photoshop draws it. The span's own size is the reference when
+            # no earlier character exists.
+            reference_size = (
+                kerning_reference_size
+                if kerning_reference_size is not None
+                else emitted_font_size
+            )
+            kerning_offset = style.kerning / 1000 * reference_size
             # Use dx for horizontal text, dy for vertical text
             if text_setting.writing_direction == WritingDirection.HORIZONTAL_TB:
                 svg_utils.set_attribute(tspan, "dx", kerning_offset)

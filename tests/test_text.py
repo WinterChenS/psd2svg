@@ -1074,24 +1074,32 @@ def test_manual_kerning_uses_previous_size_for_vertical_text() -> None:
     assert float(tspan.attrib["dy"]) == pytest.approx(-5.0)
 
 
-def test_manual_kerning_resets_at_paragraph_boundary(
+def test_manual_kerning_at_paragraph_boundary_uses_own_em(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Test that a previous paragraph cannot supply a kerning em reference."""
+    """Test that a paragraph's first character kerns against its own em.
+
+    Photoshop manual kerning is the spacing *before* a character, so on the
+    first character of a line it displaces the whole line instead of doing
+    nothing. The em it is measured against must be that character's own size -
+    never the previous paragraph's, which is a different run.
+    """
     monkeypatch.setattr(StyleSheet, "kerning", property(lambda style: -100))
 
     svg = convert_psd_to_svg("texts/style-kerning-manual.psd")
 
-    # Each paragraph starts with a non-zero manual value under the patch, but
-    # neither has a preceding drawable character at that boundary. Later
-    # characters still kern normally, and optimizer merging serializes the first
-    # character's missing offset as zero.
+    # The size lives on the <text> element; the optimizer leaves it there.
+    text_element = svg.find(".//text")
+    assert text_element is not None
+    text_size = float(text_element.attrib["font-size"])
+
     offsets = []
     for paragraph in svg.findall(".//text/tspan"):
         dx = paragraph.attrib.get("dx")
-        if dx is not None:
-            offsets.append(dx)
-            assert float(dx.split()[0]) == 0.0
+        if dx is None:
+            continue
+        offsets.append(dx)
+        assert float(dx.split()[0]) == pytest.approx(-0.1 * text_size, abs=0.01)
     assert offsets
 
 

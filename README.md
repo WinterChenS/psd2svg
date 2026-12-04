@@ -94,6 +94,9 @@ See the [full documentation](https://psd2svg.readthedocs.io/en/latest/limitation
 
 Full documentation is available at **[psd2svg.readthedocs.io](https://psd2svg.readthedocs.io/)**
 
+For the self-hosted web service (Docker Compose, upload/preview/text editing/font import),
+see [DEPLOY.md](DEPLOY.md).
+
 ## Platform Support
 
 All platforms (Linux, macOS, Windows) are fully supported for text conversion and font embedding. Text layer conversion uses a hybrid approach with built-in font mappings (~4,950 fonts) plus platform-specific font resolution.

@@ -18,8 +18,40 @@ from psd2svg.timeout_utils import with_timeout
 logger = logging.getLogger(__name__)
 
 XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+XLINK_NAMESPACE = "http://www.w3.org/1999/xlink"
+
+# Elements whose ``href`` points at another resource. SVG 2 replaced
+# ``xlink:href`` with plain ``href``, but plenty of tools (Illustrator, older
+# SVG importers) still only read ``xlink:href`` and would drop the referenced
+# image/definition and, with it, every layer that depends on it.
+HREF_RESOURCE_TAGS = frozenset({"image", "use", "feImage", "textPath", "pattern"})
 
 DEFAULT_IMAGE_FORMAT = "webp"
+
+
+def _mirror_href_as_xlink(svg: ET.Element) -> None:
+    """Copy ``href`` onto ``xlink:href`` for resource-referencing elements.
+
+    Browsers and resvg follow SVG 2 and only need ``href``; SVG 1.1 consumers
+    such as Illustrator, Inkscape and the Figma importer still look for
+    ``xlink:href``. Emitting both keeps a downloaded SVG intact everywhere.
+    """
+    added = False
+    for node in svg.iter():
+        tag = node.tag.rsplit("}", 1)[-1]
+        if tag not in HREF_RESOURCE_TAGS:
+            continue
+        value = node.get("href")
+        if not value:
+            continue
+        # Loaded documents keep the namespace-qualified spelling; don't add a
+        # second attribute meaning the same thing.
+        if node.get("xlink:href") is not None or node.get(XLINK_HREF) is not None:
+            continue
+        node.set("xlink:href", value)
+        added = True
+    if added and svg.get("xmlns:xlink") is None:
+        svg.set("xmlns:xlink", XLINK_NAMESPACE)
 
 
 @dataclasses.dataclass
@@ -49,6 +81,10 @@ class SVGDocument:
 
     svg: ET.Element
     images: dict[str, Image.Image] = dataclasses.field(default_factory=dict)
+    # Custom PostScript-name -> family mapping supplied for this document. It is
+    # needed again at output time: without font embedding the family name is
+    # resolved from the static table only, which would drop a user-supplied font.
+    font_mapping: dict[str, dict[str, float | str]] | None = None
     # Note: fonts property removed - PostScript names stored directly in SVG
     # font-family attributes
     _font_data_cache: dict[str, str] = dataclasses.field(
@@ -196,6 +232,7 @@ class SVGDocument:
         document = SVGDocument(
             svg=converter.svg,
             images=converter.images,
+            font_mapping=font_mapping,
         )
 
         return document
@@ -286,13 +323,14 @@ class SVGDocument:
             )
         else:
             # Static mapping only: no platform queries, no charset extraction
-            self._resolve_postscript_names_static(svg)
+            self._resolve_postscript_names_static(svg, self.font_mapping)
 
         if optimize:
             svg_utils.consolidate_defs(svg)
             svg_utils.deduplicate_definitions(svg)
             svg_utils.unwrap_groups(svg)
 
+        _mirror_href_as_xlink(svg)
         return svg
 
     def tostring(
@@ -779,7 +817,11 @@ class SVGDocument:
         if resolved_font.italic:
             svg_utils.set_presentation_property(element, "font-style", "italic")
 
-    def _resolve_postscript_names_static(self, svg: ET.Element) -> None:
+    def _resolve_postscript_names_static(
+        self,
+        svg: ET.Element,
+        font_mapping: dict[str, dict[str, float | str]] | None = None,
+    ) -> None:
         """Resolve PostScript names using static mapping only (no platform queries).
 
         Used when embed_fonts=False. This lightweight method only resolves PostScript
@@ -800,8 +842,9 @@ class SVGDocument:
         postscript_names = sorted(svg_utils.extract_font_families(svg))
 
         for ps_name in postscript_names:
-            # Resolve using static mapping only (no platform queries)
-            resolved_font = FontInfo.lookup_static(ps_name)
+            # Resolve using the custom mapping first, then the static one
+            # (still no platform queries).
+            resolved_font = FontInfo.lookup_static(ps_name, font_mapping)
 
             if resolved_font is None:
                 # Font not in static mapping - keep PostScript name
